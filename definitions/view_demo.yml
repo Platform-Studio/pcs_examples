@@ -1,0 +1,86 @@
+# This example shows how external functions and shared state allow the user to interact with
+# either the LLM or a traditional web UX with both staying in sync.
+# The user can take actions in the web UX and the PCS framework informs the LLM of the new state.
+
+service:
+  name: view_demo
+  display_name: Chat View Demo
+  description: An example of using named chat views
+  starter_agent: view_demo_agent
+  state: hidden
+
+agent:
+  name: view_demo_agent
+  default_service: view_demo
+  display_name: View Demo
+  default_view: view_demo.fruit_view
+  initial_message: |
+    This is a demo of how agents can use views and have the state of those views and the actions taken by the user reflected in both the view and the LLM
+
+  functions:
+    - name: view_demo.select
+      config:
+        external: true
+    - name: chat.chat_functions.set_view
+      config:
+        external: true # This makes this function available to call via HTTPS from the View
+
+views:
+  - view:
+    name: view_demo.fruit_view
+    description: Lets the user select fruit
+    #language=html
+    implementation: |
+      <div style="padding: 30px;">
+        <h1>Choose a fruit</h1>
+        <ul>
+          <li><%= link_to_chat_function "Banana", chat, 'view_demo.select', choice: 'banana' %></li>
+          <li><%= link_to_chat_function "Cherry", chat, 'view_demo.select', choice: 'cherry' %></li>
+          <li><%= link_to_chat_function "Apple", chat, 'view_demo.select', choice: 'apple' %></li>
+        </ul>
+        <%= link_to_chat_function "Switch to vegetables", chat, 'chat.chat_functions.set_view', view_name: 'view_demo.vegetable_view' %>
+        <h2>You chose:</h2>
+        <% (store.get('choice_history') || []).reverse.each do |choice| %>
+          <p class="chat-primary-text"><%= choice %></p>
+        <% end %>
+      </div>
+  - view:
+    name: view_demo.vegetable_view
+    description: Lets the user select vegetables
+    #language=html
+    implementation: |
+      <div style="padding: 30px;">
+        <h1>Choose a vegetable</h1>
+        <ul>
+          <li><%= link_to_chat_function "Cabbage", chat, 'view_demo.select', choice: 'cabbage' %></li>
+          <li><%= link_to_chat_function "Carrot", chat, 'view_demo.select', choice: 'carrot' %></li>
+          <li><%= link_to_chat_function "Turnip", chat, 'view_demo.select', choice: 'turnip' %></li>
+        </ul>
+        <%= link_to_chat_function "Switch to fruit", chat, 'chat.chat_functions.set_view', view_name: 'view_demo.fruit_view' %>
+        <h2>You chose:</h2>
+        <% (store.get('choice_history') || []).reverse.each do |choice| %>
+          <p class="chat-primary-text"><%= choice %></p>
+        <% end %>
+      </div>
+
+function:
+  name: view_demo.select
+  description: called when the user selects a fruit or vegetable
+  parameters:
+    type: object
+    properties:
+      choice:
+        type: string
+        description: the produce the user is selecting
+    required:
+      - choice
+  implementation_type: js
+  #language=javascript
+  implementation: |
+    const store = chat.getStore();
+    store.scopeTo({chat: chat});
+    store.set("choice", params["choice"]);
+    store.push("choice_history", params["choice"]);
+    chat.touchContentAndSave(); 
+
+    ({success: true});
